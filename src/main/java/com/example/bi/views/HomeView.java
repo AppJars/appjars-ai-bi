@@ -49,8 +49,7 @@ public class HomeView extends VerticalLayout {
 
     private static final Logger log = LoggerFactory.getLogger(HomeView.class);
 
-    private static final List<String> QUESTION_KEYS =
-            List.of(Q_REVENUE_BY_MONTH, Q_TOP_PRODUCTS, Q_REVENUE_BY_COUNTRY, Q_RECENT_ORDERS);
+    private static final List<String> QUESTION_KEYS = QUESTION_ORDER;
 
     private final JdbcTemplate jdbc;
 

@@ -63,8 +63,8 @@ public class WeeklySalesReportTask implements Runnable {
             LocalDate lastMonday = LocalDate.now().with(DayOfWeek.MONDAY).minusWeeks(1);
             Week week = week(lastMonday);
             Week previous = week(lastMonday.minusWeeks(1));
-            List<Map<String, Object>> topProducts = queryExecutionService.executeAll(Q_TOP_PRODUCTS, new HashMap<>()).getRows();
-            List<Map<String, Object>> countries = queryExecutionService.executeAll(Q_REVENUE_BY_COUNTRY, new HashMap<>()).getRows();
+            List<Map<String, Object>> topProducts = queryExecutionService.executeAll(Q_TOP_PRODUCTS, range(week)).getRows();
+            List<Map<String, Object>> countries = queryExecutionService.executeAll(Q_REVENUE_BY_COUNTRY, range(week)).getRows();
 
             MimeMessage message = mailSender.createMimeMessage();
             MimeMessageHelper helper = new MimeMessageHelper(message, true, StandardCharsets.UTF_8.name());
@@ -82,13 +82,22 @@ public class WeeklySalesReportTask implements Runnable {
         }
     }
 
-    /** One week's orders and revenue, from the Revenue by month question run over that week. */
-    private Week week(LocalDate monday) {
-        LocalDate sunday = monday.plusDays(6);
+    /** The date_from/date_to parameters for a Monday-to-Sunday week. */
+    private static Map<String, Object> range(LocalDate monday, LocalDate sunday) {
         Map<String, Object> params = new HashMap<>();
         params.put("date_from", monday);
         params.put("date_to", sunday);
-        QueryExecutionResult result = queryExecutionService.executeAll(Q_REVENUE_BY_MONTH, params);
+        return params;
+    }
+
+    private static Map<String, Object> range(Week week) {
+        return range(week.start(), week.end());
+    }
+
+    /** One week's orders and revenue, from the Revenue by month question run over that week. */
+    private Week week(LocalDate monday) {
+        LocalDate sunday = monday.plusDays(6);
+        QueryExecutionResult result = queryExecutionService.executeAll(Q_REVENUE_BY_MONTH, range(monday, sunday));
         long orders = 0;
         double revenue = 0;
         for (Map<String, Object> row : result.getRows()) {
@@ -118,14 +127,14 @@ public class WeeklySalesReportTask implements Runnable {
         sb.append(stat("Orders", String.valueOf(week.orders()), week.orders(), previous.orders()));
         sb.append("</tr></table>");
 
-        sb.append(section("Top 5 products (all time)"));
+        sb.append(section("Top 5 products"));
         sb.append(tableStart("Product", "Category", "Units", "Revenue"));
         products.stream().limit(5).forEach(r -> sb.append(row(
                 text(r.get("product")), text(r.get("category")),
                 String.valueOf(number(r.get("units")).longValue()), money.format(number(r.get("revenue")).doubleValue()))));
         sb.append("</table>");
 
-        sb.append(section("Revenue by country (all time)"));
+        sb.append(section("Revenue by country"));
         sb.append(tableStart("Country", "Orders", "Revenue"));
         countries.forEach(r -> sb.append(row(
                 text(r.get("country")), String.valueOf(number(r.get("orders")).longValue()),

@@ -37,7 +37,9 @@ public class QuestionsView extends VerticalLayout {
 
         List<QueryDefinitionDto> questions = queryDefinitionService.findAllEnabled().stream()
                 .filter(q -> !Boolean.TRUE.equals(q.getStoresInTemporaryTable()))
-                .sorted(Comparator.comparing(QueryDefinitionDto::getDisplayName, String.CASE_INSENSITIVE_ORDER))
+                // The sample questions in the home page order, any others after them by name.
+                .sorted(Comparator.comparingInt(QuestionsView::position)
+                        .thenComparing(QueryDefinitionDto::getDisplayName, String.CASE_INSENSITIVE_ORDER))
                 .toList();
 
         if (questions.isEmpty()) {
@@ -58,6 +60,11 @@ public class QuestionsView extends VerticalLayout {
             list.forEach(q -> cards.add(questionCard(q)));
             add(heading, cards);
         });
+    }
+
+    private static int position(QueryDefinitionDto query) {
+        int i = Insights.QUESTION_ORDER.indexOf(query.getKey());
+        return i < 0 ? Integer.MAX_VALUE : i;
     }
 
     static Anchor questionCard(QueryDefinitionDto query) {

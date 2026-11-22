@@ -44,6 +44,11 @@ public class DataQuerySeeder implements ApplicationRunner {
     private static final String DATE = "yyyy-MM-dd";
     private static final String BLUE = "#509EE3";
     private static final String PALETTE = "#509EE3,#88BF4D,#A989C5,#EF8C8C,#F9D45C,#F2A86F,#98D9D9";
+    /** Optional From/To filter on o.order_date; an empty bound is open. */
+    private static final String DATE_RANGE = """
+              AND (CAST(:date_from AS DATE) IS NULL OR o.order_date >= CAST(:date_from AS DATE))
+              AND (CAST(:date_to AS DATE) IS NULL OR o.order_date <= CAST(:date_to AS DATE))
+            """;
 
     private final QueryCategoryService categoryService;
     private final QueryDefinitionService queryService;
@@ -113,7 +118,7 @@ public class DataQuerySeeder implements ApplicationRunner {
                 column("order_month", "Month", ColumnType.STRING, null, 1),
                 column("orders", "Orders", ColumnType.LONG, "#,##0", 2),
                 column("revenue", "Revenue", ColumnType.DOUBLE, MONEY, 3)));
-        q.setVisualization(chart(VisualizationType.LINE_CHART, "Revenue by month", BLUE, false,
+        q.setVisualization(chart(VisualizationType.LINE_CHART, BLUE, false,
                 axis(AxisRole.CATEGORY, "order_month", "Month"),
                 axis(AxisRole.VALUE, "revenue", "Revenue")));
         return q;
@@ -133,19 +138,22 @@ public class DataQuerySeeder implements ApplicationRunner {
                 WHERE o.status IN ('PAID', 'SHIPPED')
                   AND (CAST(:category AS VARCHAR) IS NULL OR CAST(:category AS VARCHAR) = ''
                        OR c.name = CAST(:category AS VARCHAR))
+                """ + DATE_RANGE + """
                 GROUP BY p.name, c.name
                 ORDER BY revenue DESC
                 LIMIT 10
                 """);
         q.setParameters(List.of(
                 param("category", "Category", ParameterType.ENUM, null, false, null,
-                        "Tents,Backpacks,Footwear,Apparel,Camp Kitchen,Accessories", 1)));
+                        "Tents,Backpacks,Footwear,Apparel,Camp Kitchen,Accessories", 1),
+                param("date_from", "From", ParameterType.DATE, DATE, false, OneYearAgoValueGenerator.KEY, null, 2),
+                param("date_to", "To", ParameterType.DATE, DATE, false, "currentDate", null, 3)));
         q.setResultColumns(List.of(
                 column("product", "Product", ColumnType.STRING, null, 1),
                 column("category", "Category", ColumnType.STRING, null, 2),
                 column("units", "Units", ColumnType.LONG, "#,##0", 3),
                 column("revenue", "Revenue", ColumnType.DOUBLE, MONEY, 4)));
-        q.setVisualization(chart(VisualizationType.HORIZONTAL_BAR_CHART, "Top products", BLUE, false,
+        q.setVisualization(chart(VisualizationType.HORIZONTAL_BAR_CHART, BLUE, false,
                 axis(AxisRole.CATEGORY, "product", "Product"),
                 axis(AxisRole.VALUE, "revenue", "Revenue")));
         return q;
@@ -160,15 +168,18 @@ public class DataQuerySeeder implements ApplicationRunner {
                 FROM orders o
                 JOIN customer cu ON cu.id = o.customer_id
                 WHERE o.status IN ('PAID', 'SHIPPED')
+                """ + DATE_RANGE + """
                 GROUP BY cu.country
                 ORDER BY revenue DESC
                 """);
-        q.setParameters(new ArrayList<>());
+        q.setParameters(List.of(
+                param("date_from", "From", ParameterType.DATE, DATE, false, OneYearAgoValueGenerator.KEY, null, 1),
+                param("date_to", "To", ParameterType.DATE, DATE, false, "currentDate", null, 2)));
         q.setResultColumns(List.of(
                 column("country", "Country", ColumnType.STRING, null, 1),
                 column("orders", "Orders", ColumnType.LONG, "#,##0", 2),
                 column("revenue", "Revenue", ColumnType.DOUBLE, MONEY, 3)));
-        q.setVisualization(chart(VisualizationType.DONUT_CHART, "Revenue by country", PALETTE, true,
+        q.setVisualization(chart(VisualizationType.DONUT_CHART, PALETTE, true,
                 axis(AxisRole.CATEGORY, "country", "Country"),
                 axis(AxisRole.VALUE, "revenue", "Revenue")));
         return q;
@@ -217,8 +228,12 @@ public class DataQuerySeeder implements ApplicationRunner {
                 widget(revenueByMonth, "Revenue by month", 0, 0, 12, 4, 1,
                         widgetParam("date_from", OneYearAgoValueGenerator.KEY),
                         widgetParam("date_to", "currentDate")),
-                widget(topProducts, "Top products", 0, 4, 6, 5, 2),
-                widget(revenueByCountry, "Revenue by country", 6, 4, 6, 5, 3),
+                widget(topProducts, "Top products", 0, 4, 6, 5, 2,
+                        widgetParam("date_from", OneYearAgoValueGenerator.KEY),
+                        widgetParam("date_to", "currentDate")),
+                widget(revenueByCountry, "Revenue by country", 6, 4, 6, 5, 3,
+                        widgetParam("date_from", OneYearAgoValueGenerator.KEY),
+                        widgetParam("date_to", "currentDate")),
                 widget(recentOrders, "Recent orders", 0, 9, 12, 5, 4)));
         return d;
     }
@@ -292,11 +307,14 @@ public class DataQuerySeeder implements ApplicationRunner {
         return c;
     }
 
-    private static QueryVisualizationDefinitionDto chart(VisualizationType type, String title, String colors,
+    /**
+     * No chart title on purpose: the dashboard widget and the report view already show the query's
+     * name as their heading, so a chart title would repeat it.
+     */
+    private static QueryVisualizationDefinitionDto chart(VisualizationType type, String colors,
             boolean legend, ChartAxisMappingDto... axes) {
         QueryVisualizationDefinitionDto v = new QueryVisualizationDefinitionDto();
         v.setVisualizationType(type);
-        v.setTitle(title);
         v.setColorScheme(colors);
         v.setShowLegend(legend);
         v.setStacked(false);
