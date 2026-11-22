@@ -209,6 +209,13 @@
             <artifactId>spring-boot-starter-security</artifactId>
         </dependency>
 
+        <!-- JavaMailSender for the weekly sales report (spec 04). In development mail goes to
+             Mailpit, a local SMTP catcher: docker compose up -d mailpit -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-mail</artifactId>
+        </dependency>
+
         <!-- In-memory database for development. Point spring.datasource at a real database and
              swap this driver when you go further than evaluating. -->
         <dependency>
